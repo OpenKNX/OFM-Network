@@ -5,6 +5,8 @@
 * change: the overview serves static HTML, loads device details once as JSON and uses the existing WebSocket status for live readings.
 
 * fix (ESP32, RP2040/RP2350): body allocation failures return HTTP 503, request admission checks preserve a heap reserve, and streams can include the layout on both platforms. RP defers stream cleanup to the main loop. ESP32 WebSocket allocations are checked.
+* fix (ESP32): a WebSocket client that sends without pause no longer holds the main loop — one tick reads at most one maximum frame per connection.
+* fix: the overview retries loading the device details instead of staying empty after a failed request.
 * fix (ESP32): keep a small inline WebSocket receive buffer and allocate overflow only for a larger frame. The default maximum payload remains 2048 bytes.
 
 * change: adapted to the renamed TP-UART API of the KNX stack (`registerReceivedFrame` → `registerFrameCallback`, `isMonitoring` → `isBusMonitor`). This module now builds only against a stack that has the new names; the MQTT telegram publisher, the group monitor and the busmonitor state are affected

@@ -3,6 +3,7 @@
 #include <cassert>
 
 using OpenKNX::Network::WebSocketRxBuffer;
+using OpenKNX::Network::wsDrain;
 
 int main()
 {
@@ -45,4 +46,24 @@ int main()
     WebSocketRxBuffer<128> smallerLimit;
     assert(smallerLimit.room() == 128 + 14);
     assert(!smallerLimit.growForFrame(128 + 15));
+
+    // A client that never pauses must not keep the loop in one drain call.
+    WebSocketRxBuffer<2048> flooded;
+    std::size_t received = 0;
+    const bool closeFlooded = wsDrain(
+        flooded,
+        [&](uint8_t* out, std::size_t max) {
+            assert(received < 100000 && "drain does not return under a flood");
+            const std::size_t n = max < 12 ? max : 12;
+            std::memset(out, 0, n);
+            received += n;
+            return static_cast<int>(n);
+        },
+        [&] {
+            flooded.consume(flooded.size());
+            return false;
+        });
+    assert(!closeFlooded);
+    assert(received <= 2048 + 14); // one maximum frame per call
+    assert(received >= 2048);
 }

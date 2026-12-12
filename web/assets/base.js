@@ -179,33 +179,50 @@
     }
 
     if ($('ov-page')) {
-        fetch('/overview/details').then(function (response) {
-            if (!response.ok) throw new Error('HTTP ' + response.status);
-            return response.json();
-        }).then(function (details) {
-            ['serial', 'firmware', 'version', 'number', 'mask-type', 'core',
-             'watchdog', 'hostname', 'mac', 'build'].forEach(function (key) {
-                text('ov-' + key, details[key]);
+        // One request among several for few connection slots, so a failure is expected
+        // now and then: try again, and at once when the socket shows the device is back.
+        let loaded = false, loading = false, retry = null, wait = 1000;
+        const loadDetails = function () {
+            if (loaded || loading) return;
+            loading = true;
+            clearTimeout(retry);
+            fetch('/overview/details').then(function (response) {
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                return response.json();
+            }).then(function (details) {
+                ['serial', 'firmware', 'version', 'number', 'mask-type', 'core',
+                 'watchdog', 'hostname', 'mac', 'build'].forEach(function (key) {
+                    text('ov-' + key, details[key]);
+                });
+                ['id', 'name', 'appVersion', 'appNumber'].forEach(function (key) {
+                    if (details[key] === undefined) return;
+                    text('ov-' + key, details[key]);
+                    $('ov-' + key + '-row').hidden = false;
+                });
+                text('ov-this-version', details.version);
+                if (typeof details.memMin === 'number') {
+                    text('ov-memMin', details.memMin.toFixed(3));
+                    $('ov-memory-minimum').hidden = false;
+                }
+                const rows = $('ov-modules');
+                rows.textContent = '';
+                details.modules.forEach(function (entry) {
+                    const row = rows.insertRow();
+                    row.insertCell().textContent = entry[0];
+                    row.insertCell().textContent = entry[1];
+                });
+                loaded = true;
+                loading = false;
+                $('ov-details-error').hidden = true;
+            }).catch(function () {
+                loading = false;
+                $('ov-details-error').hidden = false;
+                retry = setTimeout(loadDetails, wait);
+                wait = Math.min(wait * 2, 30000);
             });
-            ['id', 'name', 'appVersion', 'appNumber'].forEach(function (key) {
-                if (details[key] === undefined) return;
-                text('ov-' + key, details[key]);
-                $('ov-' + key + '-row').hidden = false;
-            });
-            text('ov-this-version', details.version);
-            if (typeof details.memMin === 'number') {
-                text('ov-memMin', details.memMin.toFixed(3));
-                $('ov-memory-minimum').hidden = false;
-            }
-            const rows = $('ov-modules');
-            details.modules.forEach(function (entry) {
-                const row = rows.insertRow();
-                row.insertCell().textContent = entry[0];
-                row.insertCell().textContent = entry[1];
-            });
-        }).catch(function () {
-            $('ov-details-error').hidden = false;
-        });
+        };
+        loadDetails();
+        OpenKNX.onState(function (state) { if (state === 'open') loadDetails(); });
     }
 
     // Connection indicator in the navigation -- present on every page.

@@ -15,6 +15,9 @@ and cleanup ownership (including RP deferred cleanup) without Arduino:
 ```sh
 c++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g -Itest/web_memory/stubs -Isrc test/web_memory/response_test.cpp src/OpenKNX/Network/Webserver/WebResponse.cpp -o /tmp/ofm-network-response-test
 /tmp/ofm-network-response-test
+c++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -g -Isrc test/web_memory/ws_rx_buffer_test.cpp -o /tmp/ofm-network-ws-rx-test
+/tmp/ofm-network-ws-rx-test
+node test/web_memory/overview_details_test.js
 ```
 
 ## Web Assets (`web/assets/`, generated `webassets.h`)

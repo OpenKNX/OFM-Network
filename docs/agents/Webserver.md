@@ -84,7 +84,7 @@ openknxNetwork.webserver.addJavaScript("/assets/custom.js");
 ## Response Assembly (Segments)
 
 The overview uses `sendStatic()` for its HTML body. It fetches device details once
-from `/overview/details` and updates live readings from the UI socket's `status`
+from `/overview/details` (retried with backoff up to 30 s, and at once when the socket opens) and updates live readings from the UI socket's `status`
 event. The common header and footer still use the normal layout path.
 
 With `setLayout(true)` on a streamed response, `readStreamChunk()` emits the

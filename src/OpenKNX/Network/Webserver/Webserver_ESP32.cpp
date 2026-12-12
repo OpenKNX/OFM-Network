@@ -232,6 +232,11 @@ namespace OpenKNX
                 {
                     bool isBinary = (op == 0x02);
                     sess->ws->notifySocketMessage(sess->uri.c_str(), sess->fd, rx + dataOff, (int)payLen, isBinary);
+                    if (sess->markedDead) // dropped by its handler: ignore what follows
+                    {
+                        close = true;
+                        break;
+                    }
                 }
             }
 
@@ -600,35 +605,10 @@ namespace OpenKNX
                     continue;
                 }
 
-                bool dead = false;
-
-                // Drain whatever is available right now — fully non-blocking.
-                for (;;)
-                {
-                    const size_t room = sess->rx.room();
-                    if (!room) { dead = true; break; }
-                    int n = recv(sess->fd, sess->rx.tail(), std::min<size_t>(512, room), MSG_DONTWAIT);
-                    if (n > 0)
-                    {
-                        sess->rx.commit(n);
-                        if (wsParseFrames(sess))
-                        {
-                            dead = true;
-                            break;
-                        }
-                        continue;
-                    }
-                    if (n == 0)
-                    {
-                        dead = true; // peer closed
-                        break;
-                    }
-                    if (errno == EAGAIN || errno == EWOULDBLOCK)
-                        break; // nothing more pending
-                    dead = true; // real socket error
-                    break;
-                }
-
+                const bool dead = wsDrain(
+                    sess->rx,
+                    [sess](uint8_t* buf, size_t max) { return (int)recv(sess->fd, buf, max, MSG_DONTWAIT); },
+                    [sess] { return wsParseFrames(sess); });
 
                 if (dead) reap(sess);
             }
