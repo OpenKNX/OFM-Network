@@ -523,9 +523,12 @@ namespace OpenKNX
             }
             if (sessions.empty()) return;
 
-            // Hand the socket back to httpd (which closes it), then clear the registry.
+            // End the connection, hand the socket back to httpd, then clear the registry.
             auto reap = [this](WsSession* sess) {
                 notifySocketConnect(sess->uri.c_str(), sess->fd, false);
+                // Completing only returns the socket to httpd as keep-alive. Shut it down while
+                // it is still ours: afterwards httpd may already have reused the fd.
+                shutdown(sess->fd, SHUT_RDWR);
                 httpd_req_async_handler_complete(sess->async);
                 {
                     WsStateGuard guard(this);
