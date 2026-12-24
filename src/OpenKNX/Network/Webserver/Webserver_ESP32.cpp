@@ -295,11 +295,12 @@ namespace OpenKNX
 
             sess->async = async;
             {
+                // One lock for both: in between, the loop task could reap the session and
+                // report the disconnect before the connect.
                 WsStateGuard guard(wsObj);
                 g_wsSessions.push_back(sess.release());
+                wsObj->notifySocketConnect(uri.c_str(), fd, true);
             }
-
-            wsObj->notifySocketConnect(uri.c_str(), fd, true);
             return true;
         }
 
@@ -516,11 +517,15 @@ namespace OpenKNX
             else
             {
                 // Mehrere Blöcke als Chunks: keine Kopie, dafür chunked statt Content-Length
-                for (int i = 0; i < response.segmentCount(); i++)
-                    httpd_resp_send_chunk(req,
-                                          (const char*)response.segments()[i].data,
-                                          response.segments()[i].len);
-                httpd_resp_send_chunk(req, nullptr, 0);
+                // An error makes httpd close the connection; each further send could block for
+                // the full send timeout.
+                esp_err_t result = ESP_OK;
+                for (int i = 0; i < response.segmentCount() && result == ESP_OK; i++)
+                    result = httpd_resp_send_chunk(req,
+                                                   (const char*)response.segments()[i].data,
+                                                   response.segments()[i].len);
+                if (result == ESP_OK) result = httpd_resp_send_chunk(req, nullptr, 0);
+                return result;
             }
             return ESP_OK;
         }

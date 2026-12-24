@@ -9,6 +9,10 @@
 * fix (ESP32): a WebSocket client that sends without pause no longer holds the main loop — one tick reads at most one maximum frame per connection.
 * fix: the overview retries loading the device details instead of staying empty after a failed request.
 * fix (ESP32): keep a small inline WebSocket receive buffer and allocate overflow only for a larger frame. The default maximum payload remains 2048 bytes.
+* fix: opening a directory with many files in the file manager no longer restarts the device. The page is sent row by row instead of being assembled in memory first (up to 250 entries needed a 128 KB block)
+* fix (RP2040): an upload or form post whose header and first body bytes arrived together in one packet larger than the receive buffer lost part of the body and hung for about twenty seconds until the connection was aborted
+* fix (ESP32): a WebSocket client that disconnects right after connecting can no longer stay registered as a connected client
+* fix (ESP32): a page or download whose visitor disappears is aborted at the first failed send instead of blocking the web server for several send timeouts
 
 * change: adapted to the renamed TP-UART API of the KNX stack (`registerReceivedFrame` → `registerFrameCallback`, `isMonitoring` → `isBusMonitor`). This module now builds only against a stack that has the new names; the MQTT telegram publisher, the group monitor and the busmonitor state are affected
 * feature: the HTTP client no longer limits the URL path — a path (with query) over 255 characters used to be cut off silently, and the request head was capped at 512 (RP2040) / 768 (ESP32) bytes. Request line and headers are now built to their actual size. `http://host?x=1` is parsed as `/?x=1` instead of taking the query for part of the host name, and a port above 65535 is rejected instead of wrapping around. The host name stays limited to 63 characters. The API is unchanged, but note: request headers that used to be dropped silently once the head outgrew its buffer are now all sent, and on RP2040 `OPENKNX_WEBCLIENT_BUF_SIZE` sizes only the receive buffer (the per-slot TX buffer is gone)

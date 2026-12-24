@@ -6,6 +6,10 @@
 #include "OpenKNX/Network/Webserver/Webserver.h"
 #include "webassets.h" // generiert von OGM-Common/scripts/pio/prepare.py aus web/assets/
 #include <LittleFS.h>
+#include <algorithm>
+#include <cstring>
+#include <functional>
+#include <memory>
 #include <string>
 #ifdef OPENKNX_SDCARD
 #include "SdFileStore.h"
@@ -327,11 +331,7 @@ namespace OpenKNX
 
         static const size_t FM_MAX_ENTRIES = 250;
 
-        // Callback statt Ergebnisliste: das Listing wird direkt ins HTML gestreamt.
-        // Ein Container mit 250 Einträgen wären ~10 KB Heap plus Realloc-Peak —
-        // auf RP2040 neben lwIP und den Webserver-Slots zu viel. Dafür wird das
-        // Verzeichnis zweimal durchlaufen (Ordner-Pass, Datei-Pass).
-        // Rückgabe: true, wenn bei FM_MAX_ENTRIES abgebrochen wurde.
+        // Visits up to FM_MAX_ENTRIES entries; true = there were more.
         template <typename Fn>
         static bool drvForEach(int d, const std::string& dir, Fn fn)
         {
@@ -451,6 +451,69 @@ namespace OpenKNX
                 efc::fileStore.close();
 #endif
             delete x;
+        }
+
+        // ── Streaming context for the listing ────────────────────────
+        // Only the names are kept, the rows are rendered while sending: as one string,
+        // 250 entries need a 128 KB block.
+
+        struct ListCtx
+        {
+            std::function<void(std::string& html, const char* name, uint32_t size, bool isDir)> row;
+            std::string entries; // per entry: isDir, size, name, NUL
+            size_t entryPos = 0;
+            std::string part; // being sent: page head, then row by row, then tail
+            size_t partPos = 0;
+            std::string tail;
+
+            void add(const std::string& name, uint32_t size, bool isDir)
+            {
+                entries += (char)isDir;
+                entries.append((const char*)&size, sizeof(size));
+                entries.append(name.c_str(), name.size() + 1);
+            }
+
+            void render(std::string& html, size_t& pos) const
+            {
+                const char* e = entries.data() + pos;
+                uint32_t size;
+                memcpy(&size, e + 1, sizeof(size));
+                const char* name = e + 1 + sizeof(size);
+                html.clear();
+                row(html, name, size, e[0]);
+                pos += 1 + sizeof(size) + strlen(name) + 1;
+            }
+        };
+
+        static size_t listRead(void* ctx, uint8_t* buf, size_t maxLen)
+        {
+            ListCtx* x = static_cast<ListCtx*>(ctx);
+            size_t n = 0;
+            while (n < maxLen)
+            {
+                if (x->partPos == x->part.size())
+                {
+                    x->partPos = 0;
+                    if (x->entryPos < x->entries.size())
+                        x->render(x->part, x->entryPos);
+                    else
+                    {
+                        x->part = std::move(x->tail);
+                        x->tail.clear();
+                    }
+                    if (x->part.empty()) break;
+                }
+                const size_t count = std::min(maxLen - n, x->part.size() - x->partPos);
+                memcpy(buf + n, x->part.data() + x->partPos, count);
+                x->partPos += count;
+                n += count;
+            }
+            return n;
+        }
+
+        static void listCleanup(void* ctx)
+        {
+            delete static_cast<ListCtx*>(ctx);
         }
 
         // ── setup ────────────────────────────────────────────────────
@@ -584,15 +647,12 @@ namespace OpenKNX
                 html += "'>..</a></td></tr>";
             }
 
-            bool hasEntries = false;
-            bool wantDirs = true;
-
-            auto emit = [&](const std::string& name, uint32_t size, bool isDir) {
-                if (isDir != wantDirs) return;
-                hasEntries = true;
+            auto list = std::make_unique<ListCtx>();
+            list->part = std::move(html);
+            list->row = [q, dirUtf8, fmtBytes](std::string& html, const char* name, uint32_t size, bool isDir) {
                 // name is ISO-8859-15 (filesystem); convert for display/links.
                 std::string nameUtf8;
-                OpenKNX::Charset::encodeUtf8(nameUtf8, name.data(), name.size());
+                OpenKNX::Charset::encodeUtf8(nameUtf8, name, strlen(name));
                 std::string path = absPath(dirUtf8, nameUtf8);
                 if (isDir)
                 {
@@ -623,11 +683,17 @@ namespace OpenKNX
                 html += "</td></tr>";
             };
 
-            bool truncated = drvForEach(d, dir, emit);
+            // Two passes: directories first
+            bool wantDirs = true;
+            auto collect = [&](const std::string& name, uint32_t size, bool isDir) {
+                if (isDir == wantDirs) list->add(name, size, isDir);
+            };
+            bool truncated = drvForEach(d, dir, collect);
             wantDirs = false;
-            truncated |= drvForEach(d, dir, emit);
+            truncated |= drvForEach(d, dir, collect);
 
-            if (!hasEntries)
+            html = std::string();
+            if (list->entries.empty())
                 html += "<tr><td colspan='3'><em>Leer</em></td></tr>";
             if (truncated)
                 html += "<tr><td colspan='3'><em>Liste gek&uuml;rzt (max 250 Eintr&auml;ge)</em></td></tr>";
@@ -672,9 +738,15 @@ namespace OpenKNX
             html += fs;
             html += "';</script></div>";
 
+            list->tail = std::move(html);
+
             res.setLayout(true);
             res.setActiveMenu("/filemanager");
-            res.send(html.c_str());
+            // Rendered once up front: RP2040 sends a Content-Length
+            size_t length = list->part.size() + list->tail.size();
+            for (size_t pos = 0; pos < list->entries.size(); length += html.size())
+                list->render(html, pos);
+            res.sendStream(length, listRead, listCleanup, list.release());
         }
 
         // ── Download (Streaming) ─────────────────────────────────────

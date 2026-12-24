@@ -921,12 +921,14 @@ namespace OpenKNX
                 else
                 {
                     // Accumulate into rxBuf until the header is complete
+                    uint16_t taken = 0;
                     for (pbuf* q = p; q != nullptr; q = q->next)
                     {
                         size_t space = sizeof(s->rxBuf) - s->rxLen - 1;
                         size_t copy = q->len < space ? q->len : space;
                         memcpy(s->rxBuf + s->rxLen, q->payload, copy);
                         s->rxLen += (uint16_t)copy;
+                        taken += (uint16_t)copy;
                         s->rxBuf[s->rxLen] = '\0';
                     }
 
@@ -971,8 +973,11 @@ namespace OpenKNX
                                 else
                                 {
                                     memcpy(s->bodyBuf, s->rxBuf + s->headerEnd, bodyInBuf);
-                                    s->bodyReceived = bodyInBuf;
-                                    s->waitingForBody = true;
+                                    // Body bytes of this segment that did not fit into rxBuf
+                                    uint32_t rest = std::min<uint32_t>(p->tot_len - taken, s->contentLength - bodyInBuf);
+                                    s->bodyReceived = bodyInBuf + pbuf_copy_partial(p, s->bodyBuf + bodyInBuf, (u16_t)rest, taken);
+                                    s->waitingForBody = s->bodyReceived < s->contentLength;
+                                    s->hasPendingRequest = !s->waitingForBody;
                                 }
                             }
                         }
