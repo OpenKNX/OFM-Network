@@ -173,8 +173,7 @@ namespace OpenKNX
                     uint8_t friendlyNameWrite[30] = {};
                     memcpy(friendlyNameWrite, _hostName, strlen(_hostName));
                     elements = 30;
-                    length = 0; // will update by write
-                    knx.bau().propertyValueWrite(OT_IP_PARAMETER, 0, PID_FRIENDLY_NAME, elements, 1, friendlyNameWrite, 0);
+                    knx.bau().propertyValueWrite(OT_IP_PARAMETER, 0, PID_FRIENDLY_NAME, elements, 1, friendlyNameWrite, sizeof(friendlyNameWrite));
                 }
 
                 delete[] friendlyNameRead; // propertyValueRead() allocates the buffer, we have to free it
@@ -765,7 +764,7 @@ namespace OpenKNX
             data[2] = IPAddress[2];
             data[3] = IPAddress[3];
 
-            knx.bau().propertyValueWrite(OT_IP_PARAMETER, 0, PropertyId, NoOfElem, 1, data, 0);
+            knx.bau().propertyValueWrite(OT_IP_PARAMETER, 0, PropertyId, NoOfElem, 1, data, sizeof(data));
         }
 
         uint8_t Module::GetByteProperty(uint8_t PropertyId)
@@ -786,7 +785,7 @@ namespace OpenKNX
 
             data[0] = value;
 
-            knx.bau().propertyValueWrite(OT_IP_PARAMETER, 0, PropertyId, NoOfElem, 1, data, 0);
+            knx.bau().propertyValueWrite(OT_IP_PARAMETER, 0, PropertyId, NoOfElem, 1, data, sizeof(data));
         }
 
         void Module::registerCallback(NetworkChangeCallback cb)
