@@ -158,6 +158,8 @@ namespace OpenKNX
                     _staticNameServerIP = htonl(ParamNET_NameserverAddress);
                 }
 #endif
+                // both network stacks use DHCP if the static address is 0.0.0.0, so report it as DHCP
+                if ((uint32_t)_staticLocalIP == 0) _useStaticIP = false;
             }
             else
             {
@@ -173,22 +175,16 @@ namespace OpenKNX
                     uint8_t friendlyNameWrite[30] = {};
                     memcpy(friendlyNameWrite, _hostName, strlen(_hostName));
                     elements = 30;
-                    length = 0; // will update by write
-                    knx.bau().propertyValueWrite(OT_IP_PARAMETER, 0, PID_FRIENDLY_NAME, elements, 1, friendlyNameWrite, 0);
+                    knx.bau().propertyValueWrite(OT_IP_PARAMETER, 0, PID_FRIENDLY_NAME, elements, 1, friendlyNameWrite, sizeof(friendlyNameWrite));
                 }
 
                 delete[] friendlyNameRead; // propertyValueRead() allocates the buffer, we have to free it
             }
 
-            if (_useStaticIP)
-            {
-                SetByteProperty(PID_CURRENT_IP_ASSIGNMENT_METHOD, 1);
-            }
-            else
-            {
-                SetByteProperty(PID_IP_CAPABILITIES, 6);              // AutoIP + DHCP
-                SetByteProperty(PID_CURRENT_IP_ASSIGNMENT_METHOD, 2); // ToDo
-            }
+            // see 2.5.7 of 03_08_03: bit 0 = BootP, bit 1 = DHCP, bit 2 = AutoIP; manual is always available and has no bit
+            SetByteProperty(PID_IP_CAPABILITIES, 2);
+            // see 2.5.5 of 03_08_03: 1 = manual, 2 = BootP, 4 = DHCP, 8 = AutoIP
+            SetByteProperty(PID_CURRENT_IP_ASSIGNMENT_METHOD, _useStaticIP ? 1 : 4);
 
 #ifdef KNX_IP_WIFI
             if (strlen(_wifiSSID) == 0)
@@ -750,7 +746,8 @@ namespace OpenKNX
             uint8_t *data;
             uint32_t length;
             knx.bau().propertyValueRead(OT_IP_PARAMETER, 0, PropertyId, NoOfElem, 1, &data, length);
-            IPAddress ret = (length == 4) ? (data[3] << 24) + (data[2] << 16) + (data[1] << 8) + data[0] : 0;
+            // an empty property returns 0 elements, but the full length and an uninitialised buffer
+            IPAddress ret = (NoOfElem == 1 && length == 4) ? (data[3] << 24) + (data[2] << 16) + (data[1] << 8) + data[0] : 0;
             delete[] data;
             return ret;
         }
@@ -765,7 +762,7 @@ namespace OpenKNX
             data[2] = IPAddress[2];
             data[3] = IPAddress[3];
 
-            knx.bau().propertyValueWrite(OT_IP_PARAMETER, 0, PropertyId, NoOfElem, 1, data, 0);
+            knx.bau().propertyValueWrite(OT_IP_PARAMETER, 0, PropertyId, NoOfElem, 1, data, sizeof(data));
         }
 
         uint8_t Module::GetByteProperty(uint8_t PropertyId)
@@ -774,7 +771,7 @@ namespace OpenKNX
             uint8_t *data = nullptr;
             uint32_t length = 0;
             knx.bau().propertyValueRead(OT_IP_PARAMETER, 0, PropertyId, NoOfElem, 1, &data, length);
-            uint8_t ret = (data != nullptr && length >= 1) ? data[0] : 0;
+            uint8_t ret = (NoOfElem == 1 && data != nullptr && length >= 1) ? data[0] : 0;
             delete[] data;
             return ret;
         }
@@ -786,7 +783,7 @@ namespace OpenKNX
 
             data[0] = value;
 
-            knx.bau().propertyValueWrite(OT_IP_PARAMETER, 0, PropertyId, NoOfElem, 1, data, 0);
+            knx.bau().propertyValueWrite(OT_IP_PARAMETER, 0, PropertyId, NoOfElem, 1, data, sizeof(data));
         }
 
         void Module::registerCallback(NetworkChangeCallback cb)

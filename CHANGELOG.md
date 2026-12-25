@@ -4,6 +4,9 @@
 
 * fix (ESP32): with several access points sharing one SSID (mesh), the device connects to the one with the strongest signal instead of the first one found. Connecting takes slightly longer because all channels are scanned
 * fix (ESP32): the webserver ends the TCP connection after a WebSocket close. It used to stay open as an idle HTTP connection until the client closed it or its slot was needed, so clients waiting for the server to close (e.g. the WebSocket built into Node) hung.
+* fix: an IP property that was never written (assignment method, address, subnet mask, gateway) is read as 0 instead of a random value. A device that takes its IP settings from these properties could start with a random static configuration
+* fix: the device reports DHCP as its current IP assignment method (`PID_CURRENT_IP_ASSIGNMENT_METHOD` 4 instead of 2, which means BootP) and no longer claims AutoIP (`PID_IP_CAPABILITIES` 2 instead of 6, now also with a static IP). Visible only with a KNX stack that stores these two properties; up to 2.5.0 it discards them
+* fix: a static IP configuration without an address is reported as DHCP, which is what the device uses in this case. The console used to say `Using static IP`
 * change: the overview serves static HTML, loads device details once as JSON and uses the existing WebSocket status for live readings.
 
 * fix (ESP32, RP2040/RP2350): body allocation failures return HTTP 503, request admission checks preserve a heap reserve, and streams can include the layout on both platforms. RP defers stream cleanup to the main loop. ESP32 WebSocket allocations are checked.
