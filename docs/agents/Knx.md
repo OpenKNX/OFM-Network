@@ -11,7 +11,8 @@ Verwandt: [`Module.md`](Module.md), [`Webserver.md`](Webserver.md)
 
 **KNX IP properties** (BAU interface):
 - `PID_IP_ADDRESS`, `PID_SUBNET_MASK`, `PID_DEFAULT_GATEWAY`, `PID_IP_ASSIGNMENT_METHOD`
-- `PID_IP_CAPABILITIES` → advertise DHCP+AutoIP (value: 6)
+- `PID_IP_CAPABILITIES` → advertise DHCP (value: 2), independent of the current configuration
+- `PID_CURRENT_IP_ASSIGNMENT_METHOD` → 1 = manual, 4 = DHCP
 - Routing multicast: `PID_ROUTING_MULTICAST_ADDRESS` (mask 0x091A / 0x57B0)
 
 **Function property** (object 160, property 5): transfers WiFi credentials from ETS via `Network.script.js`.

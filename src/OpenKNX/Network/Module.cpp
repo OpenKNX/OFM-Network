@@ -179,15 +179,10 @@ namespace OpenKNX
                 delete[] friendlyNameRead; // propertyValueRead() allocates the buffer, we have to free it
             }
 
-            if (_useStaticIP)
-            {
-                SetByteProperty(PID_CURRENT_IP_ASSIGNMENT_METHOD, 1);
-            }
-            else
-            {
-                SetByteProperty(PID_IP_CAPABILITIES, 6);              // AutoIP + DHCP
-                SetByteProperty(PID_CURRENT_IP_ASSIGNMENT_METHOD, 2); // ToDo
-            }
+            // see 2.5.7 of 03_08_03: bit 0 = BootP, bit 1 = DHCP, bit 2 = AutoIP; manual is always available and has no bit
+            SetByteProperty(PID_IP_CAPABILITIES, 2);
+            // see 2.5.5 of 03_08_03: 1 = manual, 2 = BootP, 4 = DHCP, 8 = AutoIP
+            SetByteProperty(PID_CURRENT_IP_ASSIGNMENT_METHOD, _useStaticIP ? 1 : 4);
 
 #ifdef KNX_IP_WIFI
             if (strlen(_wifiSSID) == 0)
