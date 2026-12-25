@@ -749,7 +749,8 @@ namespace OpenKNX
             uint8_t *data;
             uint32_t length;
             knx.bau().propertyValueRead(OT_IP_PARAMETER, 0, PropertyId, NoOfElem, 1, &data, length);
-            IPAddress ret = (length == 4) ? (data[3] << 24) + (data[2] << 16) + (data[1] << 8) + data[0] : 0;
+            // an empty property returns 0 elements, but the full length and an uninitialised buffer
+            IPAddress ret = (NoOfElem == 1 && length == 4) ? (data[3] << 24) + (data[2] << 16) + (data[1] << 8) + data[0] : 0;
             delete[] data;
             return ret;
         }
@@ -773,7 +774,7 @@ namespace OpenKNX
             uint8_t *data = nullptr;
             uint32_t length = 0;
             knx.bau().propertyValueRead(OT_IP_PARAMETER, 0, PropertyId, NoOfElem, 1, &data, length);
-            uint8_t ret = (data != nullptr && length >= 1) ? data[0] : 0;
+            uint8_t ret = (NoOfElem == 1 && data != nullptr && length >= 1) ? data[0] : 0;
             delete[] data;
             return ret;
         }
