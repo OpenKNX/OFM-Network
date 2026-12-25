@@ -291,6 +291,9 @@ namespace OpenKNX
             KNX_NETIF.config(_staticLocalIP, _staticGatewayIP, _staticSubnetMask, _staticNameServerIP);
             KNX_NETIF.mode(WIFI_STA);
             KNX_NETIF.setAutoReconnect(true);
+            // The default fast scan takes the first AP with a matching SSID, not the strongest
+            KNX_NETIF.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+            KNX_NETIF.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
             if (strlen(_wifiSSID) > 0)
                 KNX_NETIF.begin(_wifiSSID, _wifiPassphrase);
             else

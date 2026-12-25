@@ -2,6 +2,7 @@
 
 ## upcoming releases
 
+* fix (ESP32): with several access points sharing one SSID (mesh), the device connects to the one with the strongest signal instead of the first one found. Connecting takes slightly longer because all channels are scanned
 * fix (ESP32): the webserver ends the TCP connection after a WebSocket close. It used to stay open as an idle HTTP connection until the client closed it or its slot was needed, so clients waiting for the server to close (e.g. the WebSocket built into Node) hung.
 * change: the overview serves static HTML, loads device details once as JSON and uses the existing WebSocket status for live readings.
 
