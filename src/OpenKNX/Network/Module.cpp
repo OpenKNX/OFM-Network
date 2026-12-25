@@ -158,6 +158,8 @@ namespace OpenKNX
                     _staticNameServerIP = htonl(ParamNET_NameserverAddress);
                 }
 #endif
+                // both network stacks use DHCP if the static address is 0.0.0.0, so report it as DHCP
+                if ((uint32_t)_staticLocalIP == 0) _useStaticIP = false;
             }
             else
             {
