@@ -14,6 +14,9 @@
 #endif
 
 #if defined(ARDUINO_ARCH_ESP32)
+#include <esp_ota_ops.h>
+#include <esp_partition.h>
+
 #if defined(ESP_IDF_VERSION) && ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 0, 0)
 #define CALLBACK_CLASS Network
 #define CALLBACK_EVENT arduino_event_id_t
@@ -342,6 +345,10 @@ namespace OpenKNX
 
             _ipLedFunc = openknx.ledFunctions.get(OPENKNX_LEDFUNC_NET_STATE);
 
+#ifdef ARDUINO_ARCH_ESP32
+            _otaPossible = otaPossible();
+#endif
+
             if (!configured || ParamNET_mDNS)
             {
                 logDebugP("Start mDNS");
@@ -353,8 +360,10 @@ namespace OpenKNX
                 MDNS.addServiceTxt("openknx", "tcp", "version", openknx.info.humanFirmwareVersion().c_str());
                 MDNS.addServiceTxt("openknx", "tcp", "firmware", openknx.info.humanFirmwareNumber().c_str());
                 MDNS.addServiceTxt("openknx", "tcp", "address", openknx.info.humanIndividualAddress().c_str());
-                MDNS.addServiceTxt("openknx", "tcp", "ota", _otaPortString);
+                const char *ota = otaAnnouncement();
+                if (ota) MDNS.addServiceTxt("openknx", "tcp", "ota", ota);
                 MDNS.addServiceTxt("openknx", "tcp", "configured", knx.configured() ? "1" : "0");
+                if (ota == _otaPortString) MDNS.enableArduino(_otaPort /* default port for ota */, false /* AUTH true / false */);
 #else
                 hMDNSService service = MDNS.addService("openknx", "tcp", -1);
                 MDNS.addServiceTxt(service, "serial", openknx.info.humanSerialNumber().c_str());
@@ -363,8 +372,8 @@ namespace OpenKNX
                 MDNS.addServiceTxt(service, "address", openknx.info.humanIndividualAddress().c_str());
                 MDNS.addServiceTxt(service, "ota", _otaPortString);
                 MDNS.addServiceTxt(service, "configured", (uint8_t)knx.configured());
-#endif
                 MDNS.enableArduino(_otaPort /* default port for ota */, false /* AUTH true / false */);
+#endif
             }
 
 #ifdef ParamNET_NTP
@@ -711,8 +720,32 @@ namespace OpenKNX
         }
 #endif
 
+#ifdef ARDUINO_ARCH_ESP32
+        // With a single app slot, the next update partition is the running firmware itself.
+        bool Module::otaPossible()
+        {
+            const esp_partition_t *running = esp_ota_get_running_partition();
+            const esp_partition_t *next = esp_ota_get_next_update_partition(nullptr);
+            return running && next && next->address != running->address;
+        }
+
+        // Value of the mDNS field "ota": the port, "loader" if an update needs a restart into the OpenKNX-Firmware-Loader,
+        // nullptr (field omitted) if there is no update via network.
+        const char *Module::otaAnnouncement()
+        {
+            if (knx.configured() && ParamNET_OTAUpdate == 2) return nullptr;
+            if (_otaPossible) return _otaPortString;
+            if (esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, "loader")) return "loader";
+            return nullptr;
+        }
+#endif
+
         void Module::handleOTA()
         {
+#ifdef ARDUINO_ARCH_ESP32
+            if (!_otaPossible) return;
+#endif
+
             bool allowed = true;
             // An unconfigured device has no ETS params -> ParamNET_OTAUpdate reads erased param memory. Honouring
             // it here can lock OTA out permanently (you would need ETS to enable the very mechanism you want to

@@ -204,6 +204,9 @@ namespace OpenKNX
 #ifdef ARDUINO_ARCH_ESP32
             const uint16_t _otaPort = 3232;
             const char *_otaPortString = "3232";
+            bool _otaPossible = false; // second app slot available
+            bool otaPossible();
+            const char *otaAnnouncement();
 #else
             const uint16_t _otaPort = 2040;
             const char *_otaPortString = "2040";
