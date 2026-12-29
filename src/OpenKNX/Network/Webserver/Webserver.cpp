@@ -33,6 +33,8 @@ namespace OpenKNX
                 const Webserver* ws;
                 explicit WsQueueGuard(const Webserver* w) : ws(w) { ws->wsStateLock(); }
                 ~WsQueueGuard() { ws->wsStateUnlock(); }
+#elif defined(ARDUINO_ARCH_ESP8266) // everything runs in loop()
+                explicit WsQueueGuard(const Webserver*) {}
 #else
                 LWIPMutex _lock;
                 explicit WsQueueGuard(const Webserver*) {}
@@ -184,6 +186,7 @@ namespace OpenKNX
   <h2>Netzwerk</h2>
   <table class="attribute-table"><tbody>
     <tr><td>Hostname</td><td id="ov-hostname">–</td></tr>
+    <tr id="ov-wifi-row" hidden><td>WLAN</td><td id="ov-wifi"></td></tr>
     <tr><td>MAC</td><td id="ov-mac">–</td></tr>
     <tr><td>IP-Adresse</td><td id="ov-ip">–</td></tr>
     <tr><td>Subnetz</td><td id="ov-mask">–</td></tr>
@@ -259,6 +262,10 @@ namespace OpenKNX
                      mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
             json.field("mac", buf);
             json.field("hostname", openknxNetwork.hostName());
+#ifdef ARDUINO_ARCH_ESP8266
+            snprintf(buf, sizeof(buf), " (%d dBm)", (int)WiFi.RSSI());
+            json.field("wifi", std::string(openknxNetwork.ssid()) + buf);
+#endif
             json.field("build", BUILD_DATETIME);
 
             auto module = [&json](const char* name, const std::string& version) {
@@ -386,6 +393,8 @@ namespace OpenKNX
             setupEsp32();
 #elif defined(ARDUINO_ARCH_RP2040)
             setupRp2040();
+#elif defined(ARDUINO_ARCH_ESP8266)
+            setupEsp8266();
 #endif
 
             if (isRunning()) _startDelay = 1000;
