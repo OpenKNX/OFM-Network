@@ -37,9 +37,11 @@ Experimental and limited to the basic functions, because the RAM is small. It ne
 
 | Available | Not available |
 |-----------|---------------|
-| WiFi, DHCP or static IP, hostname, mDNS, NTP, IP LED, WiFi assistant of the ETS, console commands `net`, `wifi`, `erase wifi`, `net reset` | OTA, `OPENKNX_WEBSERVER`, `OPENKNX_WEBFS`, `OPENKNX_WEBCLIENT`, `OPENKNX_MQTT`, `OPENKNX_PING`, LAN |
+| WiFi, DHCP or static IP, hostname, mDNS, NTP, IP LED, WiFi assistant of the ETS, console commands `net`, `wifi`, `erase wifi`, `net reset`, `OPENKNX_WEBSERVER` with web pages of other modules and `OPENKNX_WEBCONSOLE` | OTA, `OPENKNX_WEBFS`, `OPENKNX_WEBCLIENT`, `OPENKNX_MQTT`, `OPENKNX_PING`, LAN |
 
 * The ETS application is the same. Settings of functions that are not available have no effect.
+* `OPENKNX_WEBSERVER` needs the WebSocket library, the project has to add it, see [`platformio.network.ini`](platformio.network.ini). It answers one request at a time and takes about 2 KB of the heap, more while it builds a page. With less than `OPENKNX_WEBSERVER_MIN_FREE_HEAP` it answers with HTTP 503. A request that breaks off blocks the loop for up to 4 s. There is no login; POST, PUT, DELETE and WebSockets of foreign web pages are rejected.
+* Long console output can lose lines, because the log buffer is small (`OPENKNX_WEBCONSOLE_BUFSIZE`).
 * The WiFi credentials are part of the parameters of the SDK, a loader can hand them over there.
 
 ## IP LED

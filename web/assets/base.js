@@ -201,7 +201,7 @@
                  'watchdog', 'hostname', 'mac', 'build'].forEach(function (key) {
                     text('ov-' + key, details[key]);
                 });
-                ['id', 'name', 'appVersion', 'appNumber'].forEach(function (key) {
+                ['id', 'name', 'appVersion', 'appNumber', 'wifi'].forEach(function (key) {
                     if (details[key] === undefined) return;
                     text('ov-' + key, details[key]);
                     $('ov-' + key + '-row').hidden = false;

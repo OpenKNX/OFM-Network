@@ -12,8 +12,8 @@
 #include <vector>
 
 #ifndef OPENKNX_WEBSERVER_MAX_BODY
-#ifdef ARDUINO_ARCH_RP2040
-#define OPENKNX_WEBSERVER_MAX_BODY (4 * 1024) // 4 KB – RAM-begrenzt auf RP2040
+#if defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_ESP8266)
+#define OPENKNX_WEBSERVER_MAX_BODY (4 * 1024) // 4 KB – RAM-begrenzt auf RP2040 und ESP8266
 #else
 #define OPENKNX_WEBSERVER_MAX_BODY (32 * 1024) // 32 KB für ESP32
 #endif
@@ -32,6 +32,12 @@
 #ifndef OPENKNX_WEBSERVER_MAX_CONN
 #ifdef ARDUINO_ARCH_ESP32
 #define OPENKNX_WEBSERVER_MAX_CONN 7
+#elif defined(ARDUINO_ARCH_ESP8266) // only WebSockets, set by the flag of the library
+#ifdef WEBSOCKETS_SERVER_CLIENT_MAX
+#define OPENKNX_WEBSERVER_MAX_CONN WEBSOCKETS_SERVER_CLIENT_MAX
+#else
+#define OPENKNX_WEBSERVER_MAX_CONN 5
+#endif
 #elif defined(__LWIP_MEMMULT) && __LWIP_MEMMULT >= 2
 #define OPENKNX_WEBSERVER_MAX_CONN 6
 #else
@@ -45,7 +51,11 @@
 
 // One shared transmit ring sized for bursts between loop ticks.
 #ifndef OPENKNX_WEBSOCKET_TX_BUFFER
+#ifdef ARDUINO_ARCH_ESP8266
+#define OPENKNX_WEBSOCKET_TX_BUFFER 1024
+#else
 #define OPENKNX_WEBSOCKET_TX_BUFFER 4096
+#endif
 #endif
 
 #include "OpenKNX/Network/Webserver/WsTxQueue.h"
@@ -257,6 +267,8 @@ namespace OpenKNX
             void setupEsp32();
 #elif defined(ARDUINO_ARCH_RP2040)
             void setupRp2040();
+#elif defined(ARDUINO_ARCH_ESP8266)
+            void setupEsp8266();
 #endif
 
             // Linear scan over _sockets -- a handful of registered WS routes at most,
@@ -275,6 +287,8 @@ namespace OpenKNX
             void wsStateUnlock() const;
 #elif defined(ARDUINO_ARCH_RP2040)
             void* _listenPcb = nullptr;
+#elif defined(ARDUINO_ARCH_ESP8266)
+            bool _running = false;
 #endif
         };
 

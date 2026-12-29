@@ -95,3 +95,10 @@ State is fully held in `ConnSlot` — no global parser state.
 ## WebSocket Protocol Scope
 
 Both platforms parse only what the bundled browser clients actually send: masked, unfragmented text/binary/ping/pong/close frames. A payload larger than the platform's RX cap drops the connection on both — never a truncated frame handed to the handlers. Frames without a mask (disallowed by RFC 6455 for client→server) and fragmented messages (opcode `0x00` continuation, `FIN=0`) are **not validated or reassembled** — not a concern as long as the only clients are this module's own pages, whose `ws.send(string)` calls never produce either. Revisit if the WS endpoints are ever exposed to third-party clients.
+
+## ESP8266 (`Webserver_ESP8266.cpp`)
+
+- HTTP by `ESP8266WebServer` of the Arduino core (one request at a time), WebSockets by links2004/WebSockets, both polled in `loopPlatform()`. No second context, so `WsQueueGuard` is empty. Routes, menu, sockets and send queue are the shared ones.
+- **Read timeouts are shortened on purpose** (`HttpServer::loop()`, `WEBSOCKETS_TCP_TIMEOUT`). The core waits 5 s for every missing piece of a header, up to 20 s in total, and the OpenKNX watchdog restarts the device after 16 s.
+- **Nagle is switched on for WebSockets** (`joinPackets()`). The library disables it, every log line then is a packet with about 200 bytes of overhead on the heap. Two browsers with a long console output took 5 KB more.
+- `wsSendNow()` only sends what fits into the TCP send buffer, everything else would block the loop.

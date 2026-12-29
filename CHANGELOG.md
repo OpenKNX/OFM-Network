@@ -2,7 +2,7 @@
 
 ## upcoming releases
 
-* feature: experimental support for the ESP8266 with WiFi, limited to the basic functions (WiFi, IP settings, hostname, mDNS, NTP, ETS WiFi assistant, console commands). No OTA, web server, file manager, HTTP client, MQTT or ping
+* feature: experimental support for the ESP8266 with WiFi, limited to the basic functions (WiFi, IP settings, hostname, mDNS, NTP, ETS WiFi assistant, console commands). The web server (`OPENKNX_WEBSERVER`) works as on the other platforms, including the web pages of other modules. No OTA, file manager, HTTP client, MQTT or ping
 * fix: a web page closes its WebSocket when it is left. The device used to keep the connection until its own timeout
 * fix (ESP32): with several access points sharing one SSID (mesh), the device connects to the one with the strongest signal instead of the first one found. Connecting takes slightly longer because all channels are scanned
 * fix (ESP32): the webserver ends the TCP connection after a WebSocket close. It used to stay open as an idle HTTP connection until the client closed it or its slot was needed, so clients waiting for the server to close (e.g. the WebSocket built into Node) hung.

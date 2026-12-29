@@ -64,8 +64,8 @@
 #ifndef KNX_IP_WIFI
 #error "The ESP8266 is supported with WiFi only (KNX_IP_WIFI)"
 #endif
-#if defined(OPENKNX_WEBSERVER) || defined(OPENKNX_WEBFS) || defined(OPENKNX_WEBCLIENT) || defined(OPENKNX_MQTT) || defined(OPENKNX_PING)
-#error "OPENKNX_WEBSERVER, OPENKNX_WEBFS, OPENKNX_WEBCLIENT, OPENKNX_MQTT and OPENKNX_PING are not available on ESP8266"
+#if defined(OPENKNX_WEBFS) || defined(OPENKNX_WEBCLIENT) || defined(OPENKNX_MQTT) || defined(OPENKNX_PING)
+#error "OPENKNX_WEBFS, OPENKNX_WEBCLIENT, OPENKNX_MQTT and OPENKNX_PING are not available on ESP8266"
 #endif
 #include <ESP8266WiFi.h>
 #include <vector>
@@ -139,6 +139,9 @@ namespace OpenKNX
             std::string phyMode();
             void macAddress(uint8_t *addr);
             const char *hostName() const { return _hostName; }
+#ifdef KNX_IP_WIFI
+            const char *ssid() const { return _wifiSSID; }
+#endif
 #if MASK_VERSION == 0x091A || MASK_VERSION == 0x57B0
             void setMulticastAddress(IPAddress address, bool rebootToTakeEffect);
 #endif
