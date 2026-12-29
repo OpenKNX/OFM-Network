@@ -152,6 +152,13 @@
         pingAt = 0;
     });
 
+    // Leaving the page does not close the socket reliably, the device would keep the
+    // connection until its own timeout, and it has only a few of them. If the
+    // page comes back from the browser cache, onclose reconnects.
+    window.addEventListener('pagehide', function () {
+        if (ws) try { ws.close(); } catch (e) {}
+    });
+
     // ── Statusanzeige ─────────────────────────────────────────────────────
     // Die Nav gibt es auf jeder Seite, die ov-* Felder nur auf der Übersicht --
     // deshalb ist alles null-geprüft.
