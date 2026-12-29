@@ -19,6 +19,12 @@ namespace OpenKNX
             int32_t _lastSync = 0;
             bool _syncInProgress = false;
 #endif
+#ifdef ARDUINO_ARCH_ESP8266
+            char _server[51] = {}; // lwIP only keeps the pointer
+            bool _started = false;
+            bool _synchronized = false;
+            static volatile bool _received; // set by the callback of the core
+#endif
 
             const std::string logPrefix() override;
             void setup() override;

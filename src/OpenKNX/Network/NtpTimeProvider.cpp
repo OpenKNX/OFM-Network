@@ -13,6 +13,12 @@
 
 OpenKNX::Network::NtpTimeProvider* OpenKNX::Network::NtpTimeProvider::currentInstance = nullptr;
 #endif
+#ifdef ARDUINO_ARCH_ESP8266
+#include <coredecls.h>
+#include <lwip/apps/sntp.h>
+
+volatile bool OpenKNX::Network::NtpTimeProvider::_received = false;
+#endif
 
 namespace OpenKNX
 {
@@ -57,6 +63,11 @@ namespace OpenKNX
 
             logIndentDown();
 #endif
+#ifdef ARDUINO_ARCH_ESP8266
+            logIndentUp();
+            logInfoP(_synchronized ? "Time synchronized" : "Time synchronization in progress");
+            logIndentDown();
+#endif
         }
 
         const std::string NtpTimeProvider::logPrefix()
@@ -83,6 +94,9 @@ namespace OpenKNX
                 esp_sntp_set_sync_mode(sntp_sync_mode_t::SNTP_SYNC_MODE_IMMED);
                 esp_sntp_setoperatingmode(esp_sntp_operatingmode_t::ESP_SNTP_OPMODE_POLL);
                 esp_sntp_init();
+#endif
+#ifdef ARDUINO_ARCH_ESP8266
+                strncpy(_server, (const char*)ParamNET_NTPServer, sizeof(_server) - 1); // started by loop()
 #endif
                 _initialized = true;
             }
@@ -120,6 +134,29 @@ namespace OpenKNX
                 _syncInProgress = false;
             }
 #endif
+#ifdef ARDUINO_ARCH_ESP8266
+            if (!_initialized) return;
+            if (!_started)
+            {
+                if (!openknxNetwork.established()) return;
+                _started = true;
+
+                // Not configTime() of the core: it would replace the time zone set by the TimeManager
+                settimeofday_cb([](bool fromSntp) {
+                    if (fromSntp) _received = true;
+                });
+                sntp_stop();
+                sntp_servermode_dhcp(0); // only the server of the ETS
+                sntp_setoperatingmode(SNTP_OPMODE_POLL);
+                sntp_setservername(0, _server);
+                sntp_init();
+            }
+
+            if (!_received) return;
+            _received = false;
+            _synchronized = true;
+            timeSet();
+#endif
         }
 
         NtpTimeProvider::~NtpTimeProvider()
@@ -129,6 +166,9 @@ namespace OpenKNX
 #ifdef ARDUINO_ARCH_ESP32
             esp_sntp_stop();
             currentInstance = nullptr;
+#endif
+#ifdef ARDUINO_ARCH_ESP8266
+            if (_started) sntp_stop();
 #endif
         }
 

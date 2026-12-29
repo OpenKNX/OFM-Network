@@ -60,6 +60,15 @@
 #include "LittleFS.h"
 #include <WiFi.h>
 #endif
+#elif defined(ARDUINO_ARCH_ESP8266)
+#ifndef KNX_IP_WIFI
+#error "The ESP8266 is supported with WiFi only (KNX_IP_WIFI)"
+#endif
+#if defined(OPENKNX_WEBSERVER) || defined(OPENKNX_WEBFS) || defined(OPENKNX_WEBCLIENT) || defined(OPENKNX_MQTT) || defined(OPENKNX_PING)
+#error "OPENKNX_WEBSERVER, OPENKNX_WEBFS, OPENKNX_WEBCLIENT, OPENKNX_MQTT and OPENKNX_PING are not available on ESP8266"
+#endif
+#include <ESP8266WiFi.h>
+#include <vector>
 #else
 #pragma warn "Unsupported platform"
 #endif
@@ -220,6 +229,13 @@ namespace OpenKNX
 
 #ifdef ARDUINO_ARCH_ESP32
             bool espConnected = false;
+#endif
+#ifdef ARDUINO_ARCH_ESP8266
+            volatile bool _espConnected = false; // set by the events of the SDK
+            bool _mdnsRunning = false;
+            WiFiEventHandler _onConnected;
+            WiFiEventHandler _onDisconnected;
+            void checkAddress();
 #endif
 
             char _hostName[25] = {};

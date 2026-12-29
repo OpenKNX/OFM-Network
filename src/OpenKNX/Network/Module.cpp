@@ -1,8 +1,10 @@
 #if defined(KNX_IP_WIFI) || defined(KNX_IP_LAN)
 #include <algorithm>
+#ifndef ARDUINO_ARCH_ESP8266
 #include <ArduinoOTA.h>
 #include <iostream>
 #include <sstream>
+#endif
 
 #include "DNS.h"
 #include "Module.h"
@@ -49,6 +51,13 @@ Wiznet5500lwIP KNX_NETIF(PIN_ETH_SS, ETH_SPI_INTERFACE);
 #endif
 
 WiFiUDP Udp;
+#elif defined(ARDUINO_ARCH_ESP8266)
+#include <ESP8266mDNS.h>
+extern "C"
+{
+#include <user_interface.h>
+}
+#define KNX_NETIF WiFi
 #else
 #pragma warn "Unsupported platform"
 #endif
@@ -82,13 +91,17 @@ namespace OpenKNX
 #if defined(KNX_IP_WIFI) && defined(ARDUINO_ARCH_ESP32)
             KNX_NETIF.disconnect(true, true);
             KNX_NETIF.mode(WIFI_OFF);
+#elif defined(ARDUINO_ARCH_ESP8266)
+            KNX_NETIF.disconnect();
 #else
             KNX_NETIF.end();
 #endif
             delay(500);
             initPhy();
             initIp();
+#ifndef ARDUINO_ARCH_ESP8266 // opened by checkLinkStatus() as soon as there is an address
             controlKnxIp(true);
+#endif
 
             logInfoP("Complete");
             logIndentDown();
@@ -214,6 +227,9 @@ namespace OpenKNX
 #else
             WiFi.onEvent([](WiFiEvent_t event) -> void { openknxNetwork.esp32NetworkEvent(event); });
 #endif
+#elif defined(ARDUINO_ARCH_ESP8266)
+            _onConnected = WiFi.onStationModeConnected([this](const WiFiEventStationModeConnected &) { _espConnected = true; });
+            _onDisconnected = WiFi.onStationModeDisconnected([this](const WiFiEventStationModeDisconnected &) { _espConnected = false; });
 #endif
         }
 
@@ -328,6 +344,18 @@ namespace OpenKNX
             if (!KNX_NETIF.begin())
                 openknx.hardware.fatalError(FATAL_NETWORK, "Error communicating with W5500 Ethernet chip");
 #endif
+#elif defined(ARDUINO_ARCH_ESP8266)
+            KNX_NETIF.persistent(false); // only saveWifiSettings() writes the parameters of the SDK
+            KNX_NETIF.mode(WIFI_STA);
+            KNX_NETIF.setSleepMode(WIFI_NONE_SLEEP); // multicast (KNX IP routing) is unreliable with modem sleep
+            KNX_NETIF.setAutoReconnect(true);
+            if (_useStaticIP && !KNX_NETIF.config(_staticLocalIP, _staticGatewayIP, _staticSubnetMask, _staticNameServerIP))
+                logErrorP("Invalid IP settings");
+            if (strlen(_wifiSSID) > 0)
+            {
+                logInfoP("Connecting to WiFi \"%s\"", _wifiSSID);
+                KNX_NETIF.begin(_wifiSSID, _wifiPassphrase[0] ? _wifiPassphrase : nullptr);
+            }
 #endif
         }
 
@@ -349,6 +377,9 @@ namespace OpenKNX
             _otaPossible = otaPossible();
 #endif
 
+#ifdef ARDUINO_ARCH_ESP8266
+            _useMDNS = !configured || ParamNET_mDNS; // started by handleMDNS()
+#else
             if (!configured || ParamNET_mDNS)
             {
                 logDebugP("Start mDNS");
@@ -375,6 +406,7 @@ namespace OpenKNX
                 MDNS.enableArduino(_otaPort /* default port for ota */, false /* AUTH true / false */);
 #endif
             }
+#endif
 
 #ifdef ParamNET_NTP
             if (ParamNET_NTP)
@@ -383,6 +415,7 @@ namespace OpenKNX
             }
 #endif
 
+#ifndef ARDUINO_ARCH_ESP8266
 #ifdef ARDUINO_ARCH_ESP32
             ArduinoOTA.setMdnsEnabled(false); // handle global
 #endif
@@ -425,6 +458,7 @@ namespace OpenKNX
                     logError("OTA", "End error");
                 logIndentDown();
             });
+#endif
 
 #if defined(OPENKNX_TELEGRAMJSON) && defined(OPENKNX_MQTT)
             // setup() runs once, so registerFrameCallback() cannot stack up (it appends
@@ -532,6 +566,8 @@ namespace OpenKNX
             // Fängt einen Link-Flap auf, nach dem GOT_IP ausbleibt. Nur ESP32: RP2040 hat
             // keine Events und damit keine Lücke.
             controlKnxIp(establishedState);
+#elif defined(ARDUINO_ARCH_ESP8266)
+            checkAddress();
 #endif
 
             bool newLinkState;
@@ -629,6 +665,49 @@ namespace OpenKNX
                 openknx.common.extendedHeartbeatValue &= 0b01111111;
         }
 
+#ifdef ARDUINO_ARCH_ESP8266
+        void Module::checkAddress()
+        {
+            const bool hasAddress = established();
+
+            // The multicast socket belongs to one address. Opening it again costs telegrams, so only for another address.
+            if (!hasAddress && _boundIp.isSet())
+                controlKnxIp(false);
+            else if (hasAddress && _boundIp != localIP())
+            {
+                controlKnxIp(false);
+                controlKnxIp(true);
+                _boundIp = localIP();
+            }
+        }
+
+        void Module::handleMDNS()
+        {
+            if (_mdnsRunning)
+            {
+                MDNS.update();
+                return;
+            }
+            if (!_useMDNS || !established()) return;
+
+            logDebugP("Start mDNS");
+            if (!MDNS.begin(_hostName))
+            {
+                logErrorP("Hostname not applied (mDNS)");
+                _useMDNS = false;
+                return;
+            }
+            _mdnsRunning = true;
+            // without the field ota: updates are only possible with a loader, which announces itself
+            const auto service = MDNS.addService(nullptr, "openknx", "tcp", 80);
+            MDNS.addServiceTxt(service, "serial", openknx.info.humanSerialNumber().c_str());
+            MDNS.addServiceTxt(service, "version", openknx.info.humanFirmwareVersion().c_str());
+            MDNS.addServiceTxt(service, "firmware", openknx.info.humanFirmwareNumber().c_str());
+            MDNS.addServiceTxt(service, "address", openknx.info.humanIndividualAddress().c_str());
+            MDNS.addServiceTxt(service, "configured", knx.configured() ? "1" : "0");
+        }
+#endif
+
         void Module::loop(bool configured)
         {
             if (_restartTimer > 0 && delayCheck(_restartTimer, 2000))
@@ -649,7 +728,11 @@ namespace OpenKNX
 #endif
 
             checkLinkStatus();
+#ifdef ARDUINO_ARCH_ESP8266
+            handleMDNS();
+#else
             handleOTA();
+#endif
 
 #ifdef OPENKNX_TELEGRAMJSON
             // Independent of the webserver and of established(): the table lives on
@@ -740,6 +823,7 @@ namespace OpenKNX
         }
 #endif
 
+#ifndef ARDUINO_ARCH_ESP8266
         void Module::handleOTA()
         {
 #ifdef ARDUINO_ARCH_ESP32
@@ -776,6 +860,7 @@ namespace OpenKNX
                 _otaHandle = false;
             }
         }
+#endif
 
         IPAddress Module::GetIpProperty(uint8_t PropertyId)
         {
@@ -1063,6 +1148,8 @@ namespace OpenKNX
 #endif
 #elif defined(ARDUINO_ARCH_ESP32)
             return espConnected;
+#elif defined(ARDUINO_ARCH_ESP8266)
+            return _espConnected;
 #endif
         }
 
@@ -1071,7 +1158,11 @@ namespace OpenKNX
         {
             if (!connected()) return false;
 
+#ifdef ARDUINO_ARCH_ESP8266
+            return KNX_NETIF.status() == WL_CONNECTED && localIP().isSet();
+#else
             return localIP() != IPAddress();
+#endif
         }
 
         IPAddress Module::localIP()
@@ -1093,7 +1184,7 @@ namespace OpenKNX
         {
 #if defined(ARDUINO_ARCH_RP2040)
             return IPAddress(dns_getserver(0));
-#elif defined(ARDUINO_ARCH_ESP32)
+#elif defined(ARDUINO_ARCH_ESP32) || defined(ARDUINO_ARCH_ESP8266)
             return KNX_NETIF.dnsIP();
 #endif
         }
@@ -1159,6 +1250,18 @@ namespace OpenKNX
             preferences.putString("PSK", passphrase);
             preferences.end();
 
+#elif defined(ARDUINO_ARCH_ESP8266)
+            // part of the parameters of the SDK, stored without connecting. A loader can hand them over there.
+            station_config conf = {};
+            memcpy(conf.ssid, ssid, std::min(strlen(ssid), sizeof(conf.ssid)));
+            memcpy(conf.password, passphrase, std::min(strlen(passphrase), sizeof(conf.password)));
+            const bool stored = wifi_station_set_config(&conf);
+            memset(&conf, 0, sizeof(conf));
+            if (!stored)
+            {
+                logErrorP("WiFi settings not stored");
+                return;
+            }
 #endif
             if (scheduleRebootToTakeEffect)
                 _restartTimer = delayTimerInit();
@@ -1229,6 +1332,14 @@ namespace OpenKNX
                 }
                 preferences.end();
             }
+#elif defined(ARDUINO_ARCH_ESP8266)
+            station_config conf = {};
+            wifi_station_get_config_default(&conf);
+            // without terminating zero at full length
+            copyBounded(_wifiSSID, sizeof(_wifiSSID), (const char *)conf.ssid, strnlen((const char *)conf.ssid, sizeof(conf.ssid)));
+            copyBounded(_wifiPassphrase, sizeof(_wifiPassphrase), (const char *)conf.password, strnlen((const char *)conf.password, sizeof(conf.password)));
+            memset(&conf, 0, sizeof(conf));
+            if (_wifiSSID[0]) found = _wifiPassphrase[0] ? 2 : 1;
 #endif
 
             if (found > 0) logDebugP("SSID: %s", _wifiSSID);
