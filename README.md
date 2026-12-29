@@ -6,6 +6,7 @@ This module provides the network functionality for the OpenKNX stack.
 
 * ARDUINO_ARCH_ESP32
 * ARDUINO_ARCH_RP2040
+* ARDUINO_ARCH_ESP8266 (experimental, WiFi only, see [ESP8266](#esp8266))
 
 ## Defines
 
@@ -15,6 +16,7 @@ This module provides the network functionality for the OpenKNX stack.
 | ESP32  | LAN  | Integrated | KNX_IP_LAN  | You need to set right board and presumably CONFIG_ETH_ENABLED |
 | RP2040 | WiFi | Integrated | KNX_IP_WIFI |                                                               |
 | RP2040 | LAN  | Integrated | KNX_IP_LAN  |                                                               |
+| ESP8266 | WiFi | Integrated | KNX_IP_WIFI | Basic functions only                                         |
 
 
 | Define                   | Default | Description                          | Note                                         |
@@ -28,6 +30,17 @@ This module provides the network functionality for the OpenKNX stack.
 | OPENKNX_WEBCLIENT_TIMEOUT| 10000   | Request timeout in milliseconds      |                                              |
 | OPENKNX_WEBCLIENT_TASK_STACK | 6144| ESP32 FreeRTOS task stack size (bytes) | SSL handshake requires ~4 KB             |
 | OPENKNX_WEBCLIENT_MAX_BODY | 4096  | Max request body size (bytes)        |                                              |
+
+## ESP8266
+
+Experimental and limited to the basic functions, because the RAM is small. It needs OGM-Common with ESP8266 support.
+
+| Available | Not available |
+|-----------|---------------|
+| WiFi, DHCP or static IP, hostname, mDNS, NTP, IP LED, WiFi assistant of the ETS, console commands `net`, `wifi`, `erase wifi`, `net reset` | OTA, `OPENKNX_WEBSERVER`, `OPENKNX_WEBFS`, `OPENKNX_WEBCLIENT`, `OPENKNX_MQTT`, `OPENKNX_PING`, LAN |
+
+* The ETS application is the same. Settings of functions that are not available have no effect.
+* The WiFi credentials are part of the parameters of the SDK, a loader can hand them over there.
 
 ## IP LED
 
